@@ -22,6 +22,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { AppLanguage, AppSettings, ScanQualityPreset } from '../types';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { hashFourDigitPin, isValidFourDigitPin } from '../utils/appSecurity';
 import type { Translations } from '../utils/i18n';
 import {
@@ -71,6 +72,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Support card state
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [showFaqs, setShowFaqs] = useState(false);
+
+  // PWA install state
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
 
   const SUPPORT_EMAIL = 'royalrajawat247@gmail.com';
 
@@ -270,6 +275,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onNotify('Share PurePDF directly using your browser menu or copy the app address.');
   };
 
+  const handleInstallApp = async () => {
+    if (isInstallable) {
+      try {
+        const accepted = await install();
+        if (accepted) {
+          onNotify('PurePDF installed to your home screen for offline access.');
+        }
+      } catch {
+        onNotify('Use your browser menu and tap "Install app" or "Add to Home screen".');
+      }
+      return;
+    }
+
+    if (isInstalled) {
+      onNotify('PurePDF is already installed on your device.');
+      return;
+    }
+
+    if (isIOS) {
+      setShowIosInstallGuide(true);
+      return;
+    }
+
+    onNotify('Open your browser menu and select "Install app" or "Add to Home screen".');
+  };
+
   const qualityOptions: Array<{
     id: ScanQualityPreset;
     title: string;
@@ -309,7 +340,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 PurePDF Pro Active • 100% Free Forever
               </h3>
               <p className="text-[11.5px] sm:text-xs text-blue-100 mt-0.5 leading-relaxed">
-                All pro tools are unlocked for free with zero login, zero ads tracking, and zero subscription fees.
+                All pro tools are unlocked for free with zero login, 100% offline processing, and zero subscription fees.
               </p>
             </div>
           </div>
@@ -367,6 +398,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 settings.darkMode ? 'translate-x-6' : 'translate-x-1'
               }`}
             />
+          </button>
+        </div>
+
+        {/* Install PurePDF App */}
+        <div className="p-3 sm:p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-50 to-emerald-50 dark:from-blue-950/60 dark:to-emerald-950/60 border border-blue-100/80 dark:border-emerald-900/50 text-blue-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Download className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Install PurePDF App
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                1-Tap offline home screen installation
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleInstallApp}
+            className="min-h-[38px] px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>Install</span>
           </button>
         </div>
 
@@ -840,6 +897,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
       </section>
+
+      {showIosInstallGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[1px] sm:p-4"
+          onClick={() => setShowIosInstallGuide(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Install PurePDF on iPhone or iPad"
+        >
+          <div
+            className="w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-5 space-y-3 pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Install PurePDF on iPhone / iPad
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              1. Tap the <strong>Share</strong> icon in Safari&apos;s toolbar.
+              <br />
+              2. Scroll down and tap <strong>Add to Home Screen</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowIosInstallGuide(false)}
+              className="w-full min-h-[42px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -264,7 +264,7 @@ const EN_TRANSLATIONS: Translations = {
     restoreJsonBtn: 'Restore Backup',
     shareSupportTitle: 'Share PurePDF',
     shareAppBtn: 'Share PurePDF App',
-    shareAppDesc: 'Invite friends & colleagues to scan PDFs 100% offline with zero ads tracking.',
+    shareAppDesc: 'Invite friends & colleagues to scan PDFs with 100% offline processing and zero login.',
     installPwaTitle: 'Install as Offline Mobile App',
     installPwaInstalled: 'Installed and running in standalone offline mode.',
     installPwaIos: 'On iPhone/iPad: tap Share in Safari and choose Add to Home Screen.',

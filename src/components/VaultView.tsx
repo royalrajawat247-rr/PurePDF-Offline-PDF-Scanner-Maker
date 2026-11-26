@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   CheckSquare,
@@ -19,6 +19,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { useItemLongPress } from '../hooks/useItemLongPress';
 import { PRESET_TAGS, type VaultDocument, type VaultSortOption } from '../types';
 import {
   collectAllTags,
@@ -114,6 +115,15 @@ export const VaultView: React.FC<VaultViewProps> = ({
     setRenamingInMenu(false);
     setRenameDraft('');
   };
+
+  const openContextMenu = useCallback((doc: VaultDocument) => {
+    setConfirmDeleteId(null);
+    setRenamingInMenu(false);
+    setRenameDraft('');
+    setMenuDocId(doc.id);
+  }, []);
+
+  const { getHandlers: getLongPressHandlers, consumeLongPress } = useItemLongPress(openContextMenu);
 
   useEffect(() => {
     if (!menuDocId) return;
@@ -580,6 +590,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
             return (
               <article
                 key={doc.id}
+                {...getLongPressHandlers(doc, selectionMode)}
                 className={`bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-sm flex flex-col justify-between border transition-colors ${
                   selectionMode && isSelected
                     ? 'border-blue-600 ring-2 ring-blue-500/25'
@@ -603,9 +614,14 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={() =>
-                      selectionMode ? handleToggleSelectDoc(doc.id) : onPreview(doc)
-                    }
+                    onClick={() => {
+                      if (consumeLongPress()) return;
+                      if (selectionMode) {
+                        handleToggleSelectDoc(doc.id);
+                      } else {
+                        onPreview(doc);
+                      }
+                    }}
                     aria-label={
                       selectionMode ? `Toggle selection for ${doc.name}` : `Preview ${doc.name}`
                     }
@@ -648,9 +664,14 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   <div className="flex items-start justify-between gap-1">
                     <button
                       type="button"
-                      onClick={() =>
-                        selectionMode ? handleToggleSelectDoc(doc.id) : onPreview(doc)
-                      }
+                      onClick={() => {
+                        if (consumeLongPress()) return;
+                        if (selectionMode) {
+                          handleToggleSelectDoc(doc.id);
+                        } else {
+                          onPreview(doc);
+                        }
+                      }}
                       className="min-w-0 flex-1 text-left"
                     >
                       <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -670,6 +691,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       <div className="flex items-center shrink-0 -mr-1">
                         <button
                           type="button"
+                          data-no-longpress="true"
                           onClick={() => onShare(doc)}
                           aria-label={`Share ${doc.name}`}
                           title={t.common.share}
@@ -679,6 +701,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                         </button>
                         <button
                           type="button"
+                          data-no-longpress="true"
                           onClick={() => {
                             setConfirmDeleteId(null);
                             setMenuDocId(doc.id);
@@ -710,6 +733,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
             return (
               <article
                 key={doc.id}
+                {...getLongPressHandlers(doc, selectionMode)}
                 className={`rounded-2xl px-3 py-2.5 sm:px-3.5 sm:py-3 shadow-xs space-y-2.5 border transition-colors ${
                   selectionMode && isSelected
                     ? 'bg-blue-50/40 dark:bg-blue-950/20 border-blue-600 ring-2 ring-blue-500/20'
@@ -732,9 +756,14 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() =>
-                        selectionMode ? handleToggleSelectDoc(doc.id) : onPreview(doc)
-                      }
+                      onClick={() => {
+                        if (consumeLongPress()) return;
+                        if (selectionMode) {
+                          handleToggleSelectDoc(doc.id);
+                        } else {
+                          onPreview(doc);
+                        }
+                      }}
                       className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 text-left active:opacity-80 transition-opacity"
                     >
                       <div className="w-10 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
@@ -786,6 +815,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
                         type="button"
+                        data-no-longpress="true"
                         onClick={() => onShare(doc)}
                         aria-label={`Share ${doc.name}`}
                         title={t.common.share}
@@ -796,6 +826,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
                       <button
                         type="button"
+                        data-no-longpress="true"
                         onClick={() => {
                           setConfirmDeleteId(null);
                           setMenuDocId(doc.id);
@@ -960,6 +991,20 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 >
                   <Pencil className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
                   <span>{t.vault.renamePdf}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const target = menuDoc;
+                    closeMenu();
+                    onShare(target);
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-xl text-left text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200/70 dark:active:bg-slate-700/70 flex items-center gap-3 transition-colors"
+                >
+                  <Share2 className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                  <span>{t.common.share}</span>
                 </button>
 
                 <button

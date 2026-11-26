@@ -479,6 +479,9 @@ export default function App() {
               onOpenVault={() => handleSelectTab('vault')}
               onPreviewDoc={(doc) => setModalState({ mode: 'preview', doc })}
               onDownloadDoc={handleDownloadDoc}
+              onShareDoc={handleShareDoc}
+              onRenameDoc={handleRenameDoc}
+              onDeleteDoc={handleDeleteDoc}
             />
           ) : activeTab === 'tools' ? (
             <ToolsHubView

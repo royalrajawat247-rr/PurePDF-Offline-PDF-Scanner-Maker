@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Camera,
@@ -13,10 +13,15 @@ import {
   Layers,
   Lock,
   Minimize2,
+  Pencil,
   PenTool,
+  Share2,
   ShieldCheck,
+  Trash2,
+  X,
   Zap,
 } from 'lucide-react';
+import { useItemLongPress } from '../hooks/useItemLongPress';
 import type { ToolId, VaultDocument } from '../types';
 import { formatFileSize } from '../utils/documentMath';
 import type { Translations } from '../utils/i18n';
@@ -28,6 +33,9 @@ interface HomeViewProps {
   onOpenVault: () => void;
   onPreviewDoc: (doc: VaultDocument) => void;
   onDownloadDoc: (doc: VaultDocument) => void;
+  onShareDoc: (doc: VaultDocument) => void;
+  onRenameDoc: (doc: VaultDocument, nextName: string) => Promise<void>;
+  onDeleteDoc: (doc: VaultDocument) => void;
 }
 
 const QUICK_PRO_ACTIONS: Array<{
@@ -74,7 +82,48 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenVault,
   onPreviewDoc,
   onDownloadDoc,
+  onShareDoc,
+  onRenameDoc,
+  onDeleteDoc,
 }) => {
+  const [menuDocId, setMenuDocId] = useState<string | null>(null);
+  const [renamingInMenu, setRenamingInMenu] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [savingRename, setSavingRename] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const menuDoc = useMemo(
+    () => (menuDocId ? recentDocs.find((d) => d.id === menuDocId) ?? null : null),
+    [recentDocs, menuDocId]
+  );
+
+  const closeMenu = useCallback(() => {
+    setMenuDocId(null);
+    setRenamingInMenu(false);
+    setRenameDraft('');
+    setConfirmDeleteId(null);
+  }, []);
+
+  const openContextMenu = useCallback((doc: VaultDocument) => {
+    setConfirmDeleteId(null);
+    setRenamingInMenu(false);
+    setRenameDraft('');
+    setMenuDocId(doc.id);
+  }, []);
+
+  const { getHandlers: getLongPressHandlers, consumeLongPress } = useItemLongPress(openContextMenu);
+
+  useEffect(() => {
+    if (!menuDocId) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeMenu();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [menuDocId, closeMenu]);
+
   return (
     <div className="space-y-2.5 sm:space-y-4 select-none">
       {/* Compact 2-Column Side-by-Side Hero Action Cards */}
@@ -169,11 +218,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {recentDocs.slice(0, 5).map((doc) => (
               <div
                 key={doc.id}
+                {...getLongPressHandlers(doc)}
                 className="px-3.5 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
               >
                 <button
                   type="button"
-                  onClick={() => onPreviewDoc(doc)}
+                  onClick={() => {
+                    if (consumeLongPress()) return;
+                    onPreviewDoc(doc);
+                  }}
                   className="flex items-center gap-2.5 min-w-0 flex-1 text-left min-h-[40px] active:opacity-80"
                 >
                   <div className="w-8 h-9 sm:w-9 sm:h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
@@ -223,6 +276,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 <button
                   type="button"
+                  data-no-longpress="true"
                   onClick={() => onDownloadDoc(doc)}
                   aria-label={`Download ${doc.name}`}
                   className="min-h-[36px] min-w-[36px] px-2 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all inline-flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0"
@@ -309,6 +363,179 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Long-Press / Context Menu Sheet for Recent Documents */}
+      {menuDoc && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/45 backdrop-blur-[1px] sm:p-4"
+          onClick={closeMenu}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Actions for ${menuDoc.name}`}
+        >
+          <div
+            className="w-full sm:max-w-xs bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sm:hidden flex justify-center pt-2.5 pb-1">
+              <div className="w-9 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+            </div>
+
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
+              <div className="w-9 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+                {menuDoc.thumbnailDataUrl && !menuDoc.isLocked ? (
+                  <img
+                    src={menuDoc.thumbnailDataUrl}
+                    alt={menuDoc.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : menuDoc.isLocked ? (
+                  <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                ) : (
+                  <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {menuDoc.name}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                  <span className="capitalize">{menuDoc.category}</span> · {menuDoc.pageCount}{' '}
+                  {menuDoc.pageCount === 1 ? t.common.page : t.common.pages} ·{' '}
+                  {formatFileSize(menuDoc.size)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeMenu}
+                aria-label={t.common.cancel}
+                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {renamingInMenu ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!renameDraft.trim()) return;
+                  setSavingRename(true);
+                  try {
+                    await onRenameDoc(menuDoc, renameDraft);
+                    closeMenu();
+                  } finally {
+                    setSavingRename(false);
+                  }
+                }}
+                className="p-4 space-y-3"
+              >
+                <label
+                  htmlFor="home-rename-input"
+                  className="block text-xs font-bold text-slate-700 dark:text-slate-200"
+                >
+                  {t.vault.renamePdf}
+                </label>
+                <input
+                  id="home-rename-input"
+                  type="text"
+                  autoFocus
+                  maxLength={80}
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  placeholder={t.vault.renamePlaceholder}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-2 focus:outline-blue-600"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingRename || !renameDraft.trim()}
+                    className="flex-1 min-h-[42px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold active:scale-95 transition-all"
+                  >
+                    {t.common.save}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingRename}
+                    onClick={() => {
+                      setRenamingInMenu(false);
+                      setRenameDraft('');
+                    }}
+                    className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    {t.common.cancel}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div role="menu" className="p-2 space-y-0.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setRenameDraft(menuDoc.name);
+                    setRenamingInMenu(true);
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-xl text-left text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200/70 dark:active:bg-slate-700/70 flex items-center gap-3 transition-colors"
+                >
+                  <Pencil className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                  <span>{t.vault.renamePdf}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const target = menuDoc;
+                    closeMenu();
+                    onShareDoc(target);
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-xl text-left text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200/70 dark:active:bg-slate-700/70 flex items-center gap-3 transition-colors"
+                >
+                  <Share2 className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                  <span>{t.common.share}</span>
+                </button>
+
+                <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+                {confirmDeleteId === menuDoc.id ? (
+                  <div className="flex items-center gap-2 p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = menuDoc;
+                        closeMenu();
+                        onDeleteDoc(target);
+                      }}
+                      aria-label={`Confirm delete ${menuDoc.name}`}
+                      className="flex-1 min-h-[42px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
+                    >
+                      {t.common.confirm} {t.common.delete}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      {t.common.cancel}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setConfirmDeleteId(menuDoc.id)}
+                    className="w-full min-h-[44px] px-3 rounded-xl text-left text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 active:bg-red-100/70 flex items-center gap-3 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>{t.common.delete}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
