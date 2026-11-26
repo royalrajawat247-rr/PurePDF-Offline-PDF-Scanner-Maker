@@ -11,6 +11,8 @@ import {
   FileText,
   Images,
   Layers,
+  LayoutGrid,
+  LayoutList,
   Lock,
   Minimize2,
   Pencil,
@@ -36,6 +38,18 @@ interface HomeViewProps {
   onShareDoc: (doc: VaultDocument) => void;
   onRenameDoc: (doc: VaultDocument, nextName: string) => Promise<void>;
   onDeleteDoc: (doc: VaultDocument) => void;
+}
+
+type HomeLayoutMode = 'list' | 'grid';
+
+const HOME_LAYOUT_KEY = 'purepdf_home_layout_v1';
+
+function loadSavedHomeLayoutMode(): HomeLayoutMode {
+  try {
+    return localStorage.getItem(HOME_LAYOUT_KEY) === 'grid' ? 'grid' : 'list';
+  } catch {
+    return 'list';
+  }
 }
 
 const QUICK_PRO_ACTIONS: Array<{
@@ -86,11 +100,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onRenameDoc,
   onDeleteDoc,
 }) => {
+  const [layoutMode, setLayoutMode] = useState<HomeLayoutMode>(() => loadSavedHomeLayoutMode());
   const [menuDocId, setMenuDocId] = useState<string | null>(null);
   const [renamingInMenu, setRenamingInMenu] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [savingRename, setSavingRename] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const handleSetLayoutMode = (next: HomeLayoutMode) => {
+    setLayoutMode(next);
+    try {
+      localStorage.setItem(HOME_LAYOUT_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const menuDoc = useMemo(
     () => (menuDocId ? recentDocs.find((d) => d.id === menuDocId) ?? null : null),
@@ -196,7 +220,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden"
         >
           <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-[13px] sm:text-base font-bold text-slate-900 dark:text-slate-100">
                 {t.home.recentSavedFiles}
               </h2>
@@ -204,89 +228,212 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {t.home.recentSubtitle}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenVault}
-              className="min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 active:scale-95 transition-all inline-flex items-center gap-0.5 whitespace-nowrap"
-            >
-              <span>{t.home.openVault}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {recentDocs.slice(0, 5).map((doc) => (
+            <div className="flex items-center gap-1.5 shrink-0">
               <div
-                key={doc.id}
-                {...getLongPressHandlers(doc)}
-                className="px-3.5 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                role="group"
+                aria-label={t.vault.layoutToggleLabel}
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               >
                 <button
                   type="button"
-                  onClick={() => {
-                    if (consumeLongPress()) return;
-                    onPreviewDoc(doc);
-                  }}
-                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left min-h-[40px] active:opacity-80"
+                  onClick={() => handleSetLayoutMode('list')}
+                  aria-pressed={layoutMode === 'list'}
+                  aria-label={t.vault.listView}
+                  title={t.vault.listView}
+                  className={`min-h-[30px] px-2 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                    layoutMode === 'list'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
                 >
-                  <div className="w-8 h-9 sm:w-9 sm:h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+                  <LayoutList className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t.vault.listView}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetLayoutMode('grid')}
+                  aria-pressed={layoutMode === 'grid'}
+                  aria-label={t.vault.gridView}
+                  title={t.vault.gridView}
+                  className={`min-h-[30px] px-2 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                    layoutMode === 'grid'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t.vault.gridView}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenVault}
+                className="min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 active:scale-95 transition-all inline-flex items-center gap-0.5 whitespace-nowrap"
+              >
+                <span>{t.home.openVault}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {layoutMode === 'grid' ? (
+            <div
+              data-home-layout="grid"
+              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 p-3 sm:p-4"
+            >
+              {recentDocs.slice(0, 5).map((doc) => (
+                <article
+                  key={doc.id}
+                  {...getLongPressHandlers(doc)}
+                  className="bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/90 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (consumeLongPress()) return;
+                      onPreviewDoc(doc);
+                    }}
+                    aria-label={`Preview ${doc.name}`}
+                    className="group w-full aspect-[3/4] p-2 bg-slate-100/90 dark:bg-slate-800/80 border-b border-slate-200/70 dark:border-slate-800 overflow-hidden flex items-center justify-center text-left"
+                  >
                     {doc.thumbnailDataUrl && !doc.isLocked ? (
                       <img
                         src={doc.thumbnailDataUrl}
                         alt={doc.name}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain rounded-lg shadow-xs bg-white group-hover:scale-[1.02] transition-transform"
                       />
                     ) : doc.isLocked ? (
-                      <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <div className="p-2 text-center space-y-1">
+                        <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+                          <Lock className="w-4 h-4" />
+                        </div>
+                        <div className="text-[10.5px] font-semibold text-amber-700 dark:text-amber-300">
+                          AES {t.common.locked}
+                        </div>
+                      </div>
+                    ) : doc.textPreview ? (
+                      <div className="w-full h-full p-2 bg-white dark:bg-slate-900/90 text-[10px] leading-relaxed text-slate-600 dark:text-slate-300 overflow-hidden font-mono rounded-lg">
+                        {doc.textPreview.slice(0, 180)}
+                      </div>
                     ) : (
-                      <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      <div className="p-2 text-center space-y-1">
+                        <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div className="text-[10.5px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                          {doc.category}
+                        </div>
+                      </div>
                     )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13px] sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                      {doc.name}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1 mt-0.5 tabular-nums">
-                      {doc.tags && doc.tags.length > 0 && (
-                        <>
-                          <span className="font-medium text-blue-600 dark:text-blue-400">
-                            {doc.tags.join(', ')}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                        </>
-                      )}
-                      <span className="capitalize">{doc.category}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {doc.pageCount} {doc.pageCount === 1 ? t.common.page : t.common.pages}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatFileSize(doc.size)}</span>
-                      {doc.isLocked && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">
-                            {t.common.locked}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </button>
+                  </button>
 
-                <button
-                  type="button"
-                  data-no-longpress="true"
-                  onClick={() => onDownloadDoc(doc)}
-                  aria-label={`Download ${doc.name}`}
-                  className="min-h-[36px] min-w-[36px] px-2 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all inline-flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0"
+                  <div className="p-2 flex items-center justify-between gap-1.5 bg-white dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (consumeLongPress()) return;
+                        onPreviewDoc(doc);
+                      }}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {doc.name}
+                      </div>
+                      <div className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums truncate mt-0.5">
+                        {doc.pageCount} {doc.pageCount === 1 ? t.common.page : t.common.pages} ·{' '}
+                        {formatFileSize(doc.size)}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-no-longpress="true"
+                      onClick={() => onDownloadDoc(doc)}
+                      aria-label={`Download ${doc.name}`}
+                      className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all inline-flex items-center justify-center shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div data-home-layout="list" className="divide-y divide-slate-100 dark:divide-slate-800">
+              {recentDocs.slice(0, 5).map((doc) => (
+                <div
+                  key={doc.id}
+                  {...getLongPressHandlers(doc)}
+                  className="px-3.5 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span className="hidden sm:inline">{t.common.save}</span>
-                </button>
-              </div>
-            ))}
-          </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (consumeLongPress()) return;
+                      onPreviewDoc(doc);
+                    }}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left min-h-[40px] active:opacity-80"
+                  >
+                    <div className="w-8 h-9 sm:w-9 sm:h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+                      {doc.thumbnailDataUrl && !doc.isLocked ? (
+                        <img
+                          src={doc.thumbnailDataUrl}
+                          alt={doc.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : doc.isLocked ? (
+                        <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      ) : (
+                        <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {doc.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1 mt-0.5 tabular-nums">
+                        {doc.tags && doc.tags.length > 0 && (
+                          <>
+                            <span className="font-medium text-blue-600 dark:text-blue-400">
+                              {doc.tags.join(', ')}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
+                        <span className="capitalize">{doc.category}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {doc.pageCount} {doc.pageCount === 1 ? t.common.page : t.common.pages}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatFileSize(doc.size)}</span>
+                        {doc.isLocked && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-amber-600 dark:text-amber-400 font-medium">
+                              {t.common.locked}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-no-longpress="true"
+                    onClick={() => onDownloadDoc(doc)}
+                    aria-label={`Download ${doc.name}`}
+                    className="min-h-[36px] min-w-[36px] px-2 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all inline-flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span className="hidden sm:inline">{t.common.save}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

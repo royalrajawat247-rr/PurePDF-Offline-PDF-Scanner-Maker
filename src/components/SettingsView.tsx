@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   Archive,
   Bell,
+  Briefcase,
+  Calculator,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -760,6 +762,73 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Share2 className="w-4 h-4" />
             <span>{t.settings.shareAppBtn}</span>
           </button>
+        </div>
+      </section>
+
+      {/* More Apps by RR Tech Labs */}
+      <section
+        aria-label="More Apps by RR Tech Labs"
+        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800"
+      >
+        <div className="p-3 sm:p-4">
+          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+            More Apps by RR Tech Labs
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            100% offline, privacy-first utility apps
+          </p>
+        </div>
+
+        {/* JobReady */}
+        <div className="p-3 sm:p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Briefcase className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                JobReady
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                Offline CV &amp; Resume Maker
+              </div>
+            </div>
+          </div>
+
+          <a
+            href="https://jobready-resume-cv-maker.web.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0"
+          >
+            Open App ↗
+          </a>
+        </div>
+
+        {/* Royal Vault */}
+        <div className="p-3 sm:p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <Calculator className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                Royal Vault
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                Offline Calculator Privacy Locker
+              </div>
+            </div>
+          </div>
+
+          <a
+            href="https://calculator-royal-vault.web.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0"
+          >
+            Open App ↗
+          </a>
         </div>
       </section>
 
