@@ -1,9 +1,11 @@
 import React, { Component, useCallback, useEffect, useMemo, useState } from 'react';
+import { MessageCircle, X } from 'lucide-react';
 import { AppHeader } from './components/AppHeader';
 import { BottomNavAndAd } from './components/BottomNavAndAd';
 import { DocumentModal } from './components/DocumentModal';
 import { HomeView } from './components/HomeView';
 import { PinLockScreen } from './components/PinLockScreen';
+import { SeoFaqSection } from './components/SeoFaqSection';
 import { SettingsView } from './components/SettingsView';
 import { ToolsHubView } from './components/ToolsHubView';
 import { VaultView } from './components/VaultView';
@@ -86,6 +88,7 @@ export default function App() {
   const [docs, setDocs] = useState<VaultDocument[]>([]);
   const [loadingVault, setLoadingVault] = useState(true);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [showWhatsappShareCard, setShowWhatsappShareCard] = useState(false);
   const [modalState, setModalState] = useState<{
     mode: 'preview' | 'lock' | 'unlock';
     doc: VaultDocument;
@@ -109,7 +112,21 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMsg]);
 
-  // Sync Dark Mode class, theme-color meta tag & permanent clean PurePDF title
+  useEffect(() => {
+    const handlePdfSaved = () => {
+      setShowWhatsappShareCard(true);
+    };
+    window.addEventListener('purepdf:pdf-saved', handlePdfSaved);
+    return () => window.removeEventListener('purepdf:pdf-saved', handlePdfSaved);
+  }, []);
+
+  useEffect(() => {
+    if (!showWhatsappShareCard) return;
+    const timer = setTimeout(() => setShowWhatsappShareCard(false), 14_000);
+    return () => clearTimeout(timer);
+  }, [showWhatsappShareCard]);
+
+  // Sync Dark Mode class, theme-color meta tag & SEO document title
   useEffect(() => {
     document.documentElement.classList.toggle('dark', settings.darkMode);
     document.documentElement.lang = settings.language;
@@ -117,7 +134,8 @@ export default function App() {
     if (metaTheme) {
       metaTheme.setAttribute('content', settings.darkMode ? '#020617' : '#F8FAFC');
     }
-    document.title = 'PurePDF';
+    document.title =
+      'PurePDF - Free Offline Photo to PDF Converter & Document Scanner (No Watermark)';
   }, [settings.darkMode, settings.language]);
 
   const refreshVault = useCallback(async () => {
@@ -169,6 +187,9 @@ export default function App() {
     try {
       await saveDocument(doc);
       await refreshVault();
+      if (doc.mimeType === 'application/pdf' || doc.name.toLowerCase().endsWith('.pdf')) {
+        setShowWhatsappShareCard(true);
+      }
       const title =
         doc.category === 'compressed'
           ? 'PDF Compressed & Saved'
@@ -220,6 +241,50 @@ export default function App() {
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to export selected files as ZIP.');
+    }
+  };
+
+  const handleBulkShareDocs = async (selectedDocs: VaultDocument[]) => {
+    try {
+      if (selectedDocs.length === 0) {
+        notify('Select at least one document to share.');
+        return;
+      }
+      const unlockedDocs = selectedDocs.filter((d) => !d.isLocked);
+      if (unlockedDocs.length === 0) {
+        notify('Unlock selected AES-encrypted files before sharing.');
+        return;
+      }
+      const files = unlockedDocs.map(
+        (d) => new File([new Uint8Array(d.data)], d.name, { type: d.mimeType })
+      );
+      if (navigator.share && navigator.canShare?.({ files })) {
+        try {
+          await navigator.share({
+            title: `${files.length} PurePDF ${files.length === 1 ? 'Document' : 'Documents'}`,
+            files,
+          });
+          return;
+        } catch {
+          // User canceled or share unsupported -> ZIP fallback
+        }
+      }
+      if (unlockedDocs.length === 1) {
+        triggerDownloadBytes(
+          unlockedDocs[0].data,
+          unlockedDocs[0].name,
+          unlockedDocs[0].mimeType
+        );
+        notify(`Downloaded "${unlockedDocs[0].name}" for sharing.`);
+        return;
+      }
+      const { bytes, filename, fileCount } = await exportVaultAsZip(unlockedDocs, settings, {
+        filenamePrefix: 'PurePDF-Shared-Files',
+      });
+      triggerDownloadBytes(bytes, filename, 'application/zip');
+      notify(`Packed ${fileCount} files into "${filename}" for easy sharing.`);
+    } catch {
+      notify('Unable to share selected documents.');
     }
   };
 
@@ -448,13 +513,58 @@ export default function App() {
         />
       )}
 
-      {toastMsg && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-[72px] left-4 right-4 sm:left-auto sm:right-4 z-50 sm:max-w-sm px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-medium shadow-lg"
-        >
-          {toastMsg}
+      {(showWhatsappShareCard || toastMsg) && (
+        <div className="fixed bottom-[72px] left-4 right-4 sm:left-auto sm:right-4 z-50 sm:max-w-sm flex flex-col gap-2 items-stretch sm:items-end pointer-events-none">
+          {showWhatsappShareCard && (
+            <div
+              role="region"
+              aria-label="Share PurePDF on WhatsApp"
+              className="pointer-events-auto rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/80 shadow-xl p-3 flex items-start gap-2.5"
+            >
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                <MessageCircle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
+                  Saved! Help a friend save ₹50 at cyber cafes — Share PurePDF on WhatsApp
+                </p>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      `Scan & convert Photos to PDF 100% offline with zero watermark & zero login! Try PurePDF free: ${
+                        typeof window !== 'undefined' ? window.location.origin : ''
+                      }`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowWhatsappShareCard(false)}
+                    className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Share on WhatsApp</span>
+                  </a>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWhatsappShareCard(false)}
+                aria-label="Dismiss share prompt"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {toastMsg && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="pointer-events-auto px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-medium shadow-lg"
+            >
+              {toastMsg}
+            </div>
+          )}
         </div>
       )}
 
@@ -503,6 +613,7 @@ export default function App() {
               onScanFirst={() => handleOpenTool('camera-scan', 'vault')}
               onExportZip={handleExportZip}
               onExportSelectedZip={handleExportSelectedZip}
+              onBulkShare={handleBulkShareDocs}
               onDownload={handleDownloadDoc}
               onDelete={handleDeleteDoc}
               onBulkDelete={handleBulkDeleteDocs}
@@ -511,6 +622,7 @@ export default function App() {
             <SettingsView
               settings={settings}
               docCount={docs.length}
+              docs={docs}
               t={t}
               onUpdateSettings={handleUpdateSettings}
               onExportZip={handleExportZip}
@@ -519,6 +631,8 @@ export default function App() {
               onNotify={notify}
             />
           )}
+
+          {activeTab === 'home' && <SeoFaqSection />}
         </AppErrorBoundary>
       </main>
 

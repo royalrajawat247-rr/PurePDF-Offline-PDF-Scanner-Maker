@@ -337,6 +337,14 @@ export function triggerDownloadBytes(
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1500);
+    if (
+      typeof window !== 'undefined' &&
+      (mimeType === 'application/pdf' || filename.toLowerCase().endsWith('.pdf'))
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('purepdf:pdf-saved', { detail: { filename } })
+      );
+    }
   } catch {
     // Prevent download failure from crashing caller
   }

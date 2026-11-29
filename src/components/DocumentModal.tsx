@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Lock, Printer, Unlock, X } from 'lucide-react';
+import { Download, Eye, Info, Lock, Printer, Unlock, X } from 'lucide-react';
+import { PDFDocument } from 'pdf-lib';
 import type { VaultDocument } from '../types';
 import { formatFileSize } from '../utils/documentMath';
 import { renderPdfThumbnails } from '../utils/pdfEngine';
@@ -14,6 +15,27 @@ interface DocumentModalProps {
   onPrint: (doc: VaultDocument) => void;
 }
 
+interface EmbeddedPdfMetadata {
+  title?: string;
+  author?: string;
+  creator?: string;
+  producer?: string;
+}
+
+function formatTimestamp(ms: number): string {
+  try {
+    return new Date(ms).toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return String(ms);
+  }
+}
+
 export const DocumentModal: React.FC<DocumentModalProps> = ({
   mode,
   doc,
@@ -23,12 +45,18 @@ export const DocumentModal: React.FC<DocumentModalProps> = ({
   onDownload,
   onPrint,
 }) => {
+  const [activeTab, setActiveTab] = useState<'preview' | 'details'>('preview');
   const [password, setPassword] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pages, setPages] = useState<string[]>([]);
   const [loadingPages, setLoadingPages] = useState(false);
+  const [pdfMeta, setPdfMeta] = useState<EmbeddedPdfMetadata | null>(null);
+
+  useEffect(() => {
+    setActiveTab('preview');
+  }, [doc.id, mode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,6 +72,25 @@ export const DocumentModal: React.FC<DocumentModalProps> = ({
         .finally(() => {
           if (!cancelled) setLoadingPages(false);
         });
+
+      PDFDocument.load(doc.data, { ignoreEncryption: true })
+        .then((pdf) => {
+          if (cancelled) return;
+          const title = pdf.getTitle()?.trim();
+          const author = pdf.getAuthor()?.trim();
+          const creator = pdf.getCreator()?.trim();
+          const producer = pdf.getProducer()?.trim();
+          if (title || author || creator || producer) {
+            setPdfMeta({ title, author, creator, producer });
+          } else {
+            setPdfMeta(null);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setPdfMeta(null);
+        });
+    } else {
+      setPdfMeta(null);
     }
     return () => {
       cancelled = true;
@@ -127,9 +174,177 @@ export const DocumentModal: React.FC<DocumentModalProps> = ({
           </button>
         </div>
 
+        {mode === 'preview' && (
+          <div
+            role="tablist"
+            aria-label="Document view tabs"
+            className="px-4 sm:px-5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center gap-1.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'preview'}
+              onClick={() => setActiveTab('preview')}
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                activeTab === 'preview'
+                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Preview</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'details'}
+              onClick={() => setActiveTab('details')}
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                activeTab === 'details'
+                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs border border-slate-200/80 dark:border-slate-700'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Info className="w-3.5 h-3.5" />
+              <span>Details</span>
+            </button>
+          </div>
+        )}
+
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {mode === 'preview' ? (
-            doc.isLocked ? (
+            activeTab === 'details' ? (
+              <div className="space-y-4 select-text">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 divide-y divide-slate-200/70 dark:divide-slate-800">
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      File Name
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 text-right break-all">
+                      {doc.name}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      File Size
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums text-right">
+                      {formatFileSize(doc.size)} ({doc.size.toLocaleString()} bytes)
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Page Count
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums text-right">
+                      {doc.pageCount} {doc.pageCount === 1 ? 'page' : 'pages'}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Created
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums text-right">
+                      {formatTimestamp(doc.createdAt)}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Last Updated
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums text-right">
+                      {formatTimestamp(doc.updatedAt)}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Format
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 text-right">
+                      {doc.mimeType === 'application/pdf' ? 'PDF (application/pdf)' : 'Text (text/plain)'}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Category
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 capitalize text-right">
+                      {doc.category}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Encryption
+                    </span>
+                    <span
+                      className={`text-xs sm:text-sm font-semibold text-right ${
+                        doc.isLocked
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    >
+                      {doc.isLocked ? 'AES-256-GCM Locked' : 'Unlocked (Local Vault)'}
+                    </span>
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Tags
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 text-right">
+                      {doc.tags && doc.tags.length > 0 ? doc.tags.join(', ') : 'None'}
+                    </span>
+                  </div>
+                </div>
+
+                {pdfMeta && (
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 divide-y divide-slate-200/70 dark:divide-slate-800">
+                    <div className="px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Embedded PDF Properties
+                    </div>
+                    {pdfMeta.title && (
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          Title
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 text-right">
+                          {pdfMeta.title}
+                        </span>
+                      </div>
+                    )}
+                    {pdfMeta.author && (
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          Author
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 text-right">
+                          {pdfMeta.author}
+                        </span>
+                      </div>
+                    )}
+                    {pdfMeta.creator && (
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          Creator
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 text-right">
+                          {pdfMeta.creator}
+                        </span>
+                      </div>
+                    )}
+                    {pdfMeta.producer && (
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          Producer
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 text-right">
+                          {pdfMeta.producer}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : doc.isLocked ? (
               <div className="py-8 text-center space-y-3">
                 <Lock className="w-10 h-10 text-amber-600 dark:text-amber-400 mx-auto" />
                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">

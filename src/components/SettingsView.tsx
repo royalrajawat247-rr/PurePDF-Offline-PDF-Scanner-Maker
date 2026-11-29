@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   Bell,
@@ -11,6 +11,7 @@ import {
   Crown,
   Download,
   Globe,
+  HardDrive,
   Headphones,
   HelpCircle,
   KeyRound,
@@ -23,9 +24,10 @@ import {
   Sun,
   Upload,
 } from 'lucide-react';
-import type { AppLanguage, AppSettings, ScanQualityPreset } from '../types';
+import type { AppLanguage, AppSettings, ScanQualityPreset, VaultDocument } from '../types';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { hashFourDigitPin, isValidFourDigitPin } from '../utils/appSecurity';
+import { formatFileSize } from '../utils/documentMath';
 import type { Translations } from '../utils/i18n';
 import {
   getNotificationPermission,
@@ -41,6 +43,7 @@ import {
 interface SettingsViewProps {
   settings: AppSettings;
   docCount: number;
+  docs: VaultDocument[];
   t: Translations;
   onUpdateSettings: (next: AppSettings) => void;
   onExportZip: () => Promise<void>;
@@ -52,6 +55,7 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   docCount,
+  docs,
   t,
   onUpdateSettings,
   onExportZip,
@@ -63,6 +67,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [busyExport, setBusyExport] = useState(false);
   const [busyZip, setBusyZip] = useState(false);
   const [notifPerm, setNotifPerm] = useState(() => getNotificationPermission());
+  const [storageQuotaBytes, setStorageQuotaBytes] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+      navigator.storage
+        .estimate()
+        .then((est) => {
+          if (active && typeof est.quota === 'number' && est.quota > 0) {
+            setStorageQuotaBytes(est.quota);
+          }
+        })
+        .catch(() => {
+          // Ignore estimate failures in restricted contexts
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [docs.length]);
+
+  const storageStats = useMemo(() => {
+    const pdfDocs = docs.filter(
+      (d) => d.mimeType === 'application/pdf' || d.name.toLowerCase().endsWith('.pdf')
+    );
+    const pdfBytes = pdfDocs.reduce((sum, d) => sum + d.size, 0);
+    const totalBytes = docs.reduce((sum, d) => sum + d.size, 0);
+    const otherBytes = Math.max(0, totalBytes - pdfBytes);
+    const capacityBytes = storageQuotaBytes ?? 100 * 1024 * 1024;
+    const rawPercent = capacityBytes > 0 ? (pdfBytes / capacityBytes) * 100 : 0;
+    const barPercent = pdfBytes === 0 ? 0 : Math.min(100, Math.max(3, rawPercent));
+    return {
+      pdfCount: pdfDocs.length,
+      pdfBytes,
+      totalBytes,
+      otherBytes,
+      capacityBytes,
+      rawPercent,
+      barPercent,
+    };
+  }, [docs, storageQuotaBytes]);
 
   // 4-Digit App PIN Lock inline setup state
   const [showPinSetup, setShowPinSetup] = useState(false);
@@ -684,6 +729,70 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </form>
         )}
+      </section>
+
+      {/* Storage Gauge: Saved PDF Disk Usage */}
+      <section
+        aria-label="PDF Storage Gauge"
+        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 sm:p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <HardDrive className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Offline PDF Storage
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {storageStats.pdfCount}{' '}
+                {storageStats.pdfCount === 1 ? 'PDF document' : 'PDF documents'} saved on-device
+              </p>
+            </div>
+          </div>
+
+          <div className="text-right shrink-0">
+            <div className="text-sm sm:text-base font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+              {formatFileSize(storageStats.pdfBytes)}
+            </div>
+            <div className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {storageStats.pdfBytes.toLocaleString()} bytes
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div
+            role="progressbar"
+            aria-label="Saved PDF disk space usage"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(storageStats.barPercent)}
+            className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+          >
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300"
+              style={{ width: `${storageStats.barPercent}%` }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            <span>
+              PDFs: <strong className="text-slate-700 dark:text-slate-200">{formatFileSize(storageStats.pdfBytes)}</strong>
+              {storageStats.otherBytes > 0 && (
+                <>
+                  {' '}· Other files: <strong className="text-slate-700 dark:text-slate-200">{formatFileSize(storageStats.otherBytes)}</strong>
+                </>
+              )}
+            </span>
+            <span>
+              {storageQuotaBytes
+                ? `Quota: ${formatFileSize(storageStats.capacityBytes)}`
+                : `Total Vault: ${formatFileSize(storageStats.totalBytes)}`}
+            </span>
+          </div>
+        </div>
       </section>
 
       {/* Vault Archive (ZIP) & Backup/Restore */}

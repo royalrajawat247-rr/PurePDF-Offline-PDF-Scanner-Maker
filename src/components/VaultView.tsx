@@ -58,6 +58,7 @@ interface VaultViewProps {
   onScanFirst: () => void;
   onExportZip: () => Promise<void>;
   onExportSelectedZip: (selectedDocs: VaultDocument[]) => Promise<void>;
+  onBulkShare: (selectedDocs: VaultDocument[]) => Promise<void>;
   onDownload: (doc: VaultDocument) => void;
   onDelete: (doc: VaultDocument) => void;
   onBulkDelete: (ids: string[]) => Promise<void>;
@@ -82,6 +83,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onRename,
   onExportZip,
   onExportSelectedZip,
+  onBulkShare,
   onDownload,
   onDelete,
   onBulkDelete,
@@ -89,6 +91,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   const [layoutMode, setLayoutMode] = useState<VaultLayoutMode>(() => loadSavedLayoutMode());
   const [exportingZip, setExportingZip] = useState(false);
   const [exportingSelectedZip, setExportingSelectedZip] = useState(false);
+  const [sharingSelected, setSharingSelected] = useState(false);
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -224,6 +227,16 @@ export const VaultView: React.FC<VaultViewProps> = ({
       await onExportSelectedZip(selectedDocs);
     } finally {
       setExportingSelectedZip(false);
+    }
+  };
+
+  const handleBulkShareClick = async () => {
+    if (selectedDocs.length === 0) return;
+    setSharingSelected(true);
+    try {
+      await onBulkShare(selectedDocs);
+    } finally {
+      setSharingSelected(false);
     }
   };
 
@@ -529,6 +542,15 @@ export const VaultView: React.FC<VaultViewProps> = ({
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={activeSelectedIds.length === 0 || sharingSelected}
+                  onClick={handleBulkShareClick}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>{t.common.share}</span>
+                </button>
                 <button
                   type="button"
                   disabled={activeSelectedIds.length === 0 || exportingSelectedZip}
